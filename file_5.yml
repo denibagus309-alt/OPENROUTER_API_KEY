@@ -1,0 +1,53 @@
+name: Cartoon Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'Topik episode'
+        required: true
+        default: 'persahabatan di desa pesisir'
+
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11', cache: 'pip' }
+      - run: pip install -r requirements.txt
+      - name: Smoke test import
+        run: python -c "import backend.agents.kreatif_cartoon, backend.agents.kasno_cartoon, backend.agents.susanti_character, backend.agents.santi_sinta_nur_world, backend.agents.desy_qc; print('imports OK')"
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11', cache: 'pip' }
+      - run: pip install -r requirements.txt
+      - name: Jalankan pipeline
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TOPIC: ${{ inputs.topic || 'persahabatan di desa pesisir' }}
+        run: python run.py
+      - name: Upload hasil
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: episode-${{ github.run_number }}
+          path: |
+            output/
+            storage/
+          retention-days: 14
+          if-no-files-found: warn
